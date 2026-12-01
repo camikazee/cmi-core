@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- Payment: `LookupPaymentProviderInterface::lookup()` reads the current operator state for reconciliation;
+  `PayUPaymentProvider` implements it with `GET /api/v2_1/orders/{id}` (docs checked 2026-12-01). Unknown statuses
+  such as `NEW` stay `Pending`; a response describing another order is an unknown result.
+- Payment: `PaymentGatewayException` with `kind` (`rejected`, `configuration`, `transient`, `unknown`) and
+  `mayHaveExecuted()`. PayU start/lookup classify HTTP 4xx/401/403/429/5xx, HTML or business errors in a 2xx body,
+  a SUCCESS without `orderId` and transport timeouts. It extends `InvalidDataException`, so existing catches work.
+- PayU start: optional metadata `validityTime`, `language`, `buyerFirstName`, `buyerLastName`, `buyerPhone`.
+
+### Fixed
+- `PaymentMoney::fromMinorUnits()` uses integer arithmetic (float division lost precision for large amounts) and
+  rejects negative amounts.
+
 ## [1.3.1] - 2026-11-18
 
 ### Fixed

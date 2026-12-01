@@ -26,7 +26,12 @@ final readonly class PaymentMoney
     /** Buduje z kwoty w groszach/minor units. */
     public static function fromMinorUnits(int $minor, string $currency = 'PLN'): self
     {
-        return new self(number_format($minor / 100, 2, '.', ''), $currency);
+        // Integer arithmetic: float division loses precision for large amounts.
+        if ($minor < 0) {
+            throw new InvalidDataException(sprintf('Kwota nie może być ujemna: %d.', $minor));
+        }
+
+        return new self(intdiv($minor, 100) . '.' . str_pad((string) ($minor % 100), 2, '0', STR_PAD_LEFT), $currency);
     }
 
     /** Kwota w groszach/minor units. */
