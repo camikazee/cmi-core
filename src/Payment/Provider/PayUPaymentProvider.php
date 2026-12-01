@@ -7,6 +7,7 @@ namespace Core\Payment\Provider;
 use Core\Exception\InvalidDataException;
 use Core\Payment\Contract\CapturablePaymentProviderInterface;
 use Core\Payment\Contract\ConfigurablePaymentProviderInterface;
+use Core\Payment\Contract\CancellablePaymentProviderInterface;
 use Core\Payment\Contract\LookupPaymentProviderInterface;
 use Core\Payment\Dto\PaymentCaptureRequest;
 use Core\Payment\Dto\PaymentMoney;
@@ -29,7 +30,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * Optional `PaymentStartRequest::$metadata`: `customerIp`, `validityTime` (seconds), `language` (ISO 639-1),
  * `buyerFirstName`, `buyerLastName`, `buyerPhone`.
  */
-final class PayUPaymentProvider implements CapturablePaymentProviderInterface, ConfigurablePaymentProviderInterface, LookupPaymentProviderInterface
+final class PayUPaymentProvider implements CapturablePaymentProviderInterface, ConfigurablePaymentProviderInterface, LookupPaymentProviderInterface, CancellablePaymentProviderInterface
 {
     public const CODE = 'payu';
 
@@ -170,6 +171,31 @@ final class PayUPaymentProvider implements CapturablePaymentProviderInterface, C
             providerTransactionId: $providerTransactionId,
             status: $this->mapStatus(is_string($order['status'] ?? null) ? $order['status'] : ''),
             paidMoney: $this->money($order['totalAmount'] ?? null, $order['currencyCode'] ?? null),
+            occurredAt: new \DateTimeImmutable(),
+            rawPayload: $data,
+        );
+    }
+
+    /** DELETE /api/v2_1/orders/{id} — only for orders that are not COMPLETED (PayU refuses otherwise). */
+    public function cancel(string $providerTransactionId): PaymentWebhookResult
+    {
+        $this->denyUnlessConfigured();
+        if (preg_match('/^[A-Za-z0-9]{1,64}$/', $providerTransactionId) !== 1) {
+            throw new PaymentGatewayException(PaymentGatewayException::REJECTED, 'Niepoprawny identyfikator zamówienia PayU.');
+        }
+        $token = $this->accessToken();
+        $data = $this->call('cancel', fn (): ResponseInterface => $this->httpClient->request('DELETE', $this->config->normalizedBaseUrl() . '/api/v2_1/orders/' . $providerTransactionId, [
+            'headers' => ['Authorization' => 'Bearer ' . $token],
+            'max_redirects' => 0,
+        ]), [200]);
+        if (($data['orderId'] ?? $providerTransactionId) !== $providerTransactionId) {
+            throw new PaymentGatewayException(PaymentGatewayException::UNKNOWN, 'Odpowiedź PayU (cancel) dotyczy innego zamówienia.');
+        }
+
+        return new PaymentWebhookResult(
+            providerCode: self::CODE,
+            providerTransactionId: $providerTransactionId,
+            status: PaymentProviderStatus::Cancelled,
             occurredAt: new \DateTimeImmutable(),
             rawPayload: $data,
         );

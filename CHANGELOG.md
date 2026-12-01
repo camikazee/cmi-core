@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- Payment: `CancellablePaymentProviderInterface::cancel()`; `PayUPaymentProvider` implements it with
+  `DELETE /api/v2_1/orders/{id}` (only unpaid orders; a refusal is `rejected`, a timeout `unknown`).
 - Payment: `LookupPaymentProviderInterface::lookup()` reads the current operator state for reconciliation;
   `PayUPaymentProvider` implements it with `GET /api/v2_1/orders/{id}` (docs checked 2026-12-01). Unknown statuses
   such as `NEW` stay `Pending`; a response describing another order is an unknown result.
