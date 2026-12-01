@@ -168,4 +168,29 @@ final class PayUOrderTest extends TestCase
         self::assertSame('92233720368547758.07', PaymentMoney::fromMinorUnits(PHP_INT_MAX)->amount);
         self::assertSame('0.05', PaymentMoney::fromMinorUnits(5)->amount);
     }
+
+    public function testCancelDeletesTheOrderAndClassifiesRefusal(): void
+    {
+        $p = $this->provider([new MockResponse('{"orderId":"ORD1","extOrderId":"x","status":{"statusCode":"SUCCESS"}}')]);
+        self::assertSame(PaymentProviderStatus::Cancelled, $p->cancel('ORD1')->status);
+        self::assertSame(['DELETE', 'https://secure.snd.payu.com/api/v2_1/orders/ORD1'], [$this->calls[1]['method'], $this->calls[1]['url']]);
+
+        // Zamówienie już opłacone: PayU odmawia — host sprawdza stan lookupem, zamiast zakładać anulowanie.
+        $this->calls = [];
+        $p = $this->provider([new MockResponse('{"status":{"statusCode":"ERROR_ORDER_NOT_CANCELABLE"}}', ['http_code' => 400])]);
+        try {
+            $p->cancel('ORD1');
+            self::fail('expected PaymentGatewayException');
+        } catch (PaymentGatewayException $e) {
+            self::assertSame(PaymentGatewayException::REJECTED, $e->kind);
+        }
+        $this->calls = [];
+        $p = $this->provider([new MockResponse([new TransportException('timeout')])]);
+        try {
+            $p->cancel('ORD1');
+            self::fail('expected PaymentGatewayException');
+        } catch (PaymentGatewayException $e) {
+            self::assertTrue($e->mayHaveExecuted());
+        }
+    }
 }
