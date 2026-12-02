@@ -34,9 +34,18 @@ final class PayUPaymentProvider implements CapturablePaymentProviderInterface, C
 {
     public const CODE = 'payu';
 
+    /** Algorytmy podpisu powiadomień według dokumentacji PayU (`algorithm` w nagłówku; brak = MD5). */
+    private const SIGNATURE_ALGORITHMS = ['MD5' => 'md5', 'SHA' => 'sha1', 'SHA1' => 'sha1', 'SHA-1' => 'sha1', 'SHA256' => 'sha256', 'SHA-256' => 'sha256',
+        'SHA384' => 'sha384', 'SHA-384' => 'sha384', 'SHA512' => 'sha512', 'SHA-512' => 'sha512'];
+
+    /** @var array<string, array{token: string, expiresAt: int}> tokeny OAuth w obrębie procesu (klucz: środowisko + klient) */
+    private static array $tokens = [];
+
+    /** `$reuseToken` — trzymanie tokenu OAuth w procesie do wygaśnięcia (produkcja); domyślnie token przy każdym wywołaniu. */
     public function __construct(
         private readonly PayUConfig $config,
         private readonly HttpClientInterface $httpClient,
+        private readonly bool $reuseToken = false,
     ) {
     }
 
@@ -223,6 +232,9 @@ final class PayUPaymentProvider implements CapturablePaymentProviderInterface, C
         if (in_array($status, $ok, true) && is_array($data) && (null === $code || 'SUCCESS' === $code)) {
             return $data;
         }
+        if (401 === $status) {
+            unset(self::$tokens[$this->tokenKey()]); // unieważniony token — następne wywołanie pobierze nowy
+        }
         $kind = match (true) {
             401 === $status, 403 === $status => PaymentGatewayException::CONFIGURATION,
             429 === $status => PaymentGatewayException::TRANSIENT,
@@ -249,10 +261,11 @@ final class PayUPaymentProvider implements CapturablePaymentProviderInterface, C
         $this->denyUnlessConfigured();
         $token = $this->accessToken();
 
-        $this->httpClient->request('PUT', $this->config->normalizedBaseUrl() . '/api/v2_1/orders/' . $request->providerTransactionId . '/status', [
+        // Odbiór środków liczy się dopiero po potwierdzeniu PayU (HTTP 200 + SUCCESS) — inaczej wyjątek z klasyfikacją.
+        $this->call('capture', fn () => $this->httpClient->request('PUT', $this->config->normalizedBaseUrl() . '/api/v2_1/orders/' . rawurlencode($request->providerTransactionId) . '/status', [
             'headers' => ['Authorization' => 'Bearer ' . $token, 'Content-Type' => 'application/json'],
             'json' => ['orderId' => $request->providerTransactionId, 'orderStatus' => 'COMPLETED'],
-        ])->getStatusCode();
+        ]), [200]);
 
         return new PaymentWebhookResult(
             providerCode: self::CODE,
@@ -262,8 +275,18 @@ final class PayUPaymentProvider implements CapturablePaymentProviderInterface, C
         );
     }
 
+    private function tokenKey(): string
+    {
+        return hash('sha256', $this->config->normalizedBaseUrl() . '|' . $this->config->clientId . '|' . $this->config->clientSecret);
+    }
+
+    /** Token OAuth jest ważny ok. 12 h — trzymamy go w procesie do 60 s przed wygaśnięciem zamiast pobierać przy każdym wywołaniu. */
     private function accessToken(): string
     {
+        $cached = $this->reuseToken ? (self::$tokens[$this->tokenKey()] ?? null) : null;
+        if (null !== $cached && $cached['expiresAt'] > time()) {
+            return $cached['token'];
+        }
         try {
             $response = $this->httpClient->request('POST', $this->config->normalizedBaseUrl() . '/pl/standard/user/oauth/authorize', [
                 'body' => [
@@ -284,6 +307,10 @@ final class PayUPaymentProvider implements CapturablePaymentProviderInterface, C
 
             throw new PaymentGatewayException($kind, sprintf('Nie udało się uzyskać tokenu OAuth2 PayU (HTTP %d).', $status), $status);
         }
+        $ttl = is_array($data) && is_int($data['expires_in'] ?? null) ? $data['expires_in'] : 0;
+        if ($this->reuseToken && $ttl > 120) {
+            self::$tokens[$this->tokenKey()] = ['token' => $token, 'expiresAt' => time() + $ttl - 60];
+        }
 
         return $token;
     }
@@ -298,8 +325,12 @@ final class PayUPaymentProvider implements CapturablePaymentProviderInterface, C
                 $params[trim($kv[0])] = trim($kv[1]);
             }
         }
-        $received = $params['signature'] ?? '';
-        $expected = md5($request->rawBody . $this->config->secondKey);
+        $received = strtolower($params['signature'] ?? '');
+        $algorithm = self::SIGNATURE_ALGORITHMS[strtoupper($params['algorithm'] ?? 'MD5')] ?? null;
+        if (null === $algorithm) {
+            throw new InvalidDataException('Nieobsługiwany algorytm podpisu webhooka PayU.');
+        }
+        $expected = hash($algorithm, $request->rawBody . $this->config->secondKey);
         if ($received === '' || !hash_equals($expected, $received)) {
             throw new InvalidDataException('Niepoprawny podpis webhooka PayU.');
         }
