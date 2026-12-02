@@ -193,4 +193,54 @@ final class PayUOrderTest extends TestCase
             self::assertTrue($e->mayHaveExecuted());
         }
     }
+
+    public function testNotificationSignedWithSha256IsAcceptedAndUnknownAlgorithmRejected(): void
+    {
+        $raw = '{"order":{"orderId":"ORD256","status":"COMPLETED","totalAmount":"100","currencyCode":"PLN"}}';
+        $p = new PayUPaymentProvider(new PayUConfig('300746', 'secret', '300746', self::SECOND_KEY), new MockHttpClient());
+        $sig = hash('sha256', $raw . self::SECOND_KEY);
+        $r = $p->handleWebhook(new PaymentWebhookRequest('payu', ['openpayu-signature' => 'sender=checkout;signature=' . $sig . ';algorithm=SHA-256;content=DOCUMENT'], (array) json_decode($raw, true), $raw));
+        self::assertSame(PaymentProviderStatus::Paid, $r->status);
+
+        // Podpis MD5 przy deklarowanym SHA-256 — nie przechodzi (algorytm z nagłówka nie jest ignorowany).
+        try {
+            $p->handleWebhook(new PaymentWebhookRequest('payu', ['openpayu-signature' => 'signature=' . md5($raw . self::SECOND_KEY) . ';algorithm=SHA-256'], (array) json_decode($raw, true), $raw));
+            self::fail('MD5 przyjęty jako SHA-256');
+        } catch (\Core\Exception\InvalidDataException) {
+        }
+        $this->expectException(\Core\Exception\InvalidDataException::class);
+        $p->handleWebhook(new PaymentWebhookRequest('payu', ['openpayu-signature' => 'signature=' . $sig . ';algorithm=CRC32'], (array) json_decode($raw, true), $raw));
+    }
+
+    public function testCaptureFailsLoudlyWhenPayuRefuses(): void
+    {
+        $p = $this->provider([new MockResponse('{"status":{"statusCode":"ERROR_ORDER_NOT_UNIQUE"}}', ['http_code' => 400])]);
+        try {
+            $p->capture(new \Core\Payment\Dto\PaymentCaptureRequest('ORD1'));
+            self::fail('odmowa PayU potraktowana jak odbiór');
+        } catch (PaymentGatewayException $e) {
+            self::assertSame(PaymentGatewayException::REJECTED, $e->kind);
+        }
+    }
+
+    public function testTokenIsReusedWithinTheProcessOnlyWhenEnabled(): void
+    {
+        $calls = 0;
+        $client = new MockHttpClient(function (string $method, string $url) use (&$calls): MockResponse {
+            ++$calls;
+
+            return str_contains($url, '/oauth/') ? new MockResponse('{"access_token":"tok-' . $calls . '","expires_in":43199}')
+                : new MockResponse('{"orders":[{"orderId":"ORD1","status":"PENDING","totalAmount":"100","currencyCode":"PLN"}],"status":{"statusCode":"SUCCESS"}}');
+        });
+        $reuse = new PayUPaymentProvider(new PayUConfig('reuse-client', 'secret', '300746', self::SECOND_KEY), $client, true);
+        $reuse->lookup('ORD1');
+        $reuse->lookup('ORD1');
+        self::assertSame(3, $calls, 'jeden token na dwa sprawdzenia');
+
+        $calls = 0;
+        $fresh = new PayUPaymentProvider(new PayUConfig('fresh-client', 'secret', '300746', self::SECOND_KEY), $client);
+        $fresh->lookup('ORD1');
+        $fresh->lookup('ORD1');
+        self::assertSame(4, $calls, 'bez włączenia — token przy każdym wywołaniu');
+    }
 }

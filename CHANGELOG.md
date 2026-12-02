@@ -7,6 +7,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- Payment: `PayUPaymentProvider` accepts `reuseToken: true` — the OAuth token is kept in the process until 60 s before
+  expiry instead of being requested for every call; a `401` drops it. Off by default (tests that queue one token per
+  call keep working).
+
+### Fixed
+- Payment: PayU notification signature honours `algorithm` from `OpenPayu-Signature` (MD5, SHA-1, SHA-256, SHA-384,
+  SHA-512; missing = MD5); an unknown algorithm is rejected instead of silently checked as MD5.
+- Payment: `PayUPaymentProvider::capture()` checks the PayU response (HTTP 200 + `SUCCESS`) and throws a classified
+  `PaymentGatewayException` instead of reporting `Paid` for any answer.
 - Payment: `CancellablePaymentProviderInterface::cancel()`; `PayUPaymentProvider` implements it with
   `DELETE /api/v2_1/orders/{id}` (only unpaid orders; a refusal is `rejected`, a timeout `unknown`).
 - Payment: `LookupPaymentProviderInterface::lookup()` reads the current operator state for reconciliation;
