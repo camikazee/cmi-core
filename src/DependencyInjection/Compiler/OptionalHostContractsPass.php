@@ -8,6 +8,8 @@ use Core\Audit\Contract\AuditPersisterInterface;
 use Core\Audit\Doctrine\EntityChangeAuditListener;
 use Core\Audit\Service\AuditLogger;
 use Core\Auth\Service\AuthTokenService;
+use Core\Auth\Social\AppleLoginChallenge;
+use Core\Auth\Social\SocialIdentityVerifier;
 use Core\Auth\TokenIssuerInterface;
 use Core\Command\DeploymentCheckCommand;
 use Core\Command\SeedDictionariesCommand;
@@ -16,6 +18,8 @@ use Core\Dictionary\DictionaryPersisterInterface;
 use Core\Dictionary\DictionarySeederRunner;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Features that need a host adapter are opt-in. When the host does not bind the contract, the services
@@ -34,8 +38,32 @@ final class OptionalHostContractsPass implements CompilerPassInterface
         DeploymentReportMailerInterface::class => [DeploymentCheckCommand::class],
     ];
 
+    /**
+     * Framework services a feature needs from the host. Without them the feature is removed instead of
+     * breaking compilation; Apple sign-in then reports itself as disabled (no single-use nonce store).
+     *
+     * @var array<string, list<class-string>>
+     */
+    public const HOST_SERVICES = [
+        HttpClientInterface::class => [SocialIdentityVerifier::class],
+        'cache.app' => [SocialIdentityVerifier::class, AppleLoginChallenge::class],
+        LockFactory::class => [AppleLoginChallenge::class],
+    ];
+
     public function process(ContainerBuilder $container): void
     {
+        foreach (self::HOST_SERVICES as $hostService => $services) {
+            if ($container->has($hostService)) {
+                continue;
+            }
+
+            foreach ($services as $service) {
+                if ($container->hasDefinition($service)) {
+                    $container->removeDefinition($service);
+                }
+            }
+        }
+
         foreach (self::FEATURES as $contract => $services) {
             if ($container->has($contract)) {
                 continue;

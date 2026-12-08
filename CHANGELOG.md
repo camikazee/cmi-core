@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   No new features land here; existing users (CMS) keep working until they migrate. Removal is planned for 2.0.
 
 ### Added
+- Auth: `Core\Auth\Social` — `SocialIdentityVerifier` (Google and Apple ID tokens: JWKS signature, issuer, audience,
+  expiry, verified e-mail, Apple private-relay flag) and `AppleLoginChallenge` (single-use Apple nonce). Configured by
+  `core.social.google_client_ids` / `apple_client_ids`; empty = disabled (fail closed). Replaces the per-project copies
+  (Meeto, Pondus, Scheduly, Ksefv, OddamBilet).
 - Auth: optional `RefreshTokenIssuerInterface`. When the host binds it, `AuthTokenService::payloadFor()` returns
   `{token, refresh_token}` like a login response; without it the payload stays `{token}` (no change for existing hosts).
 - Payment: `PayUPaymentProvider` accepts `reuseToken: true` — the OAuth token is kept in the process until 60 s before

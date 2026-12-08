@@ -7,6 +7,9 @@ parameters:
       from_name: null
     templates:
       project_dir: '%kernel.project_dir%/templates'
+    social:
+      google_client_ids: ''
+      apple_client_ids: ''
     payment:
       active_provider: 'manual'
       przelewy24:

@@ -15,6 +15,9 @@ services:
     resource: '../../'
     exclude:
       - '../../Audit/Attribute/'
+      - '../../Auth/Social/SocialIdentity.php'
+      - '../../Auth/Social/SocialLoginException.php'
+      - '../../Auth/Social/SocialProvider.php'
       - '../../DependencyInjection/'
       - '../../Entity/'
       - '../../Model/'
@@ -36,6 +39,18 @@ services:
   Core\Auth\Service\AuthTokenService:
     arguments:
       $refreshTokenIssuer: '@?Core\Auth\RefreshTokenIssuerInterface'
+
+  # Sign in with Google/Apple — disabled until the host sets core.social.*_client_ids.
+  Core\Auth\Social\AppleLoginChallenge:
+    arguments:
+      $cache: '@cache.app'
+
+  Core\Auth\Social\SocialIdentityVerifier:
+    arguments:
+      $cache: '@cache.app'
+      $googleClientIds: '%core.social.google_client_ids%'
+      $appleClientIds: '%core.social.apple_client_ids%'
+      $appleChallenge: '@?Core\Auth\Social\AppleLoginChallenge'
 
   Core\Dictionary\DictionarySeederRunner:
     arguments:

@@ -6,12 +6,16 @@ namespace Core\Tests;
 
 use Core\Audit\Contract\AuditPersisterInterface;
 use Core\Audit\Service\AuditLogger;
+use Core\Auth\Social\AppleLoginChallenge;
+use Core\Auth\Social\SocialIdentityVerifier;
 use Core\Command\SeedDictionariesCommand;
 use Core\DependencyInjection\Compiler\OptionalHostContractsPass;
 use Core\Dictionary\DictionarySeederRunner;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class OptionalHostContractsPassTest extends TestCase
 {
@@ -36,6 +40,28 @@ final class OptionalHostContractsPassTest extends TestCase
 
         self::assertTrue($container->has(AuditLogger::class));
         self::assertFalse($container->has(DictionarySeederRunner::class));
+    }
+
+    public function testSocialLoginNeedsTheHostsHttpClientCacheAndLocks(): void
+    {
+        $container = $this->containerWithFeatureServices();
+        $container->setDefinition(SocialIdentityVerifier::class, new Definition(SocialIdentityVerifier::class));
+        $container->setDefinition(AppleLoginChallenge::class, new Definition(AppleLoginChallenge::class));
+        $container->setDefinition('cache.app', new Definition(\stdClass::class));
+        $container->setDefinition(HttpClientInterface::class, new Definition(\stdClass::class));
+
+        (new OptionalHostContractsPass())->process($container);
+
+        self::assertTrue($container->has(SocialIdentityVerifier::class), 'Google sign-in works without locks');
+        self::assertFalse($container->has(AppleLoginChallenge::class), 'Apple nonce store needs the lock component');
+
+        $container->setDefinition(AppleLoginChallenge::class, new Definition(AppleLoginChallenge::class));
+        $container->setDefinition(LockFactory::class, new Definition(\stdClass::class));
+        $container->removeDefinition(HttpClientInterface::class);
+        (new OptionalHostContractsPass())->process($container);
+
+        self::assertFalse($container->has(SocialIdentityVerifier::class), 'Token verification needs an HTTP client');
+        self::assertTrue($container->has(AppleLoginChallenge::class));
     }
 
     private function containerWithFeatureServices(): ContainerBuilder
