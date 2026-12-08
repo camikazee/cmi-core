@@ -45,9 +45,14 @@ services:
     arguments:
       $cache: '@cache.app'
 
+  # Seams: a host test swaps only these (fake JWKS, in-memory key cache) and keeps the real client-ID wiring.
+  core.social.http_client: '@http_client'
+  core.social.jwks_cache: '@cache.app'
+
   Core\Auth\Social\SocialIdentityVerifier:
     arguments:
-      $cache: '@cache.app'
+      $httpClient: '@core.social.http_client'
+      $cache: '@core.social.jwks_cache'
       $googleClientIds: '%core.social.google_client_ids%'
       $appleClientIds: '%core.social.apple_client_ids%'
       $appleChallenge: '@?Core\Auth\Social\AppleLoginChallenge'

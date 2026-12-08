@@ -49,6 +49,7 @@ final class OptionalHostContractsPassTest extends TestCase
         $container->setDefinition(AppleLoginChallenge::class, new Definition(AppleLoginChallenge::class));
         $container->setDefinition('cache.app', new Definition(\stdClass::class));
         $container->setDefinition(HttpClientInterface::class, new Definition(\stdClass::class));
+        $container->setAlias('core.social.http_client', HttpClientInterface::class);
 
         (new OptionalHostContractsPass())->process($container);
 
@@ -61,6 +62,7 @@ final class OptionalHostContractsPassTest extends TestCase
         (new OptionalHostContractsPass())->process($container);
 
         self::assertFalse($container->has(SocialIdentityVerifier::class), 'Token verification needs an HTTP client');
+        self::assertFalse($container->hasAlias('core.social.http_client'), 'No alias left pointing at a missing client');
         self::assertTrue($container->has(AppleLoginChallenge::class));
     }
 

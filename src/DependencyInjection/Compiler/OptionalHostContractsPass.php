@@ -42,11 +42,11 @@ final class OptionalHostContractsPass implements CompilerPassInterface
      * Framework services a feature needs from the host. Without them the feature is removed instead of
      * breaking compilation; Apple sign-in then reports itself as disabled (no single-use nonce store).
      *
-     * @var array<string, list<class-string>>
+     * @var array<string, list<string>>
      */
     public const HOST_SERVICES = [
-        HttpClientInterface::class => [SocialIdentityVerifier::class],
-        'cache.app' => [SocialIdentityVerifier::class, AppleLoginChallenge::class],
+        HttpClientInterface::class => [SocialIdentityVerifier::class, 'core.social.http_client'],
+        'cache.app' => [SocialIdentityVerifier::class, AppleLoginChallenge::class, 'core.social.jwks_cache'],
         LockFactory::class => [AppleLoginChallenge::class],
     ];
 
@@ -60,6 +60,8 @@ final class OptionalHostContractsPass implements CompilerPassInterface
             foreach ($services as $service) {
                 if ($container->hasDefinition($service)) {
                     $container->removeDefinition($service);
+                } elseif ($container->hasAlias($service)) {
+                    $container->removeAlias($service);
                 }
             }
         }
