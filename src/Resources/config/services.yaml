@@ -33,6 +33,10 @@ services:
       $auditRuns: '%core.scheduler.audit_runs%'
       $runListeners: !tagged_iterator core.scheduler.run_listener
 
+  Core\Auth\Service\AuthTokenService:
+    arguments:
+      $refreshTokenIssuer: '@?Core\Auth\RefreshTokenIssuerInterface'
+
   Core\Dictionary\DictionarySeederRunner:
     arguments:
       $seeders: !tagged_iterator core.dictionary.seeder

@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- Auth: optional `RefreshTokenIssuerInterface`. When the host binds it, `AuthTokenService::payloadFor()` returns
+  `{token, refresh_token}` like a login response; without it the payload stays `{token}` (no change for existing hosts).
 - Payment: `PayUPaymentProvider` accepts `reuseToken: true` — the OAuth token is kept in the process until 60 s before
   expiry instead of being requested for every call; a `401` drops it. Off by default (tests that queue one token per
   call keep working).
