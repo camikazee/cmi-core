@@ -12,7 +12,7 @@ This package is intentionally small. It is not a user system and not an admin pa
 - **Notification templates** - load YAML templates from project overrides or package defaults and render them with Twig.
 - **Metadata traits** - small Doctrine/API Platform traits for created, updated and deleted timestamps.
 - **Auth utilities** - token issuing contract, role policy and verification-code generator. Full registration/login flows belong in the host app.
-- **Payment ports and adapters** - experimental contracts plus Manual, Przelewy24, PayU and PayPal providers. Treat these APIs as unstable until a tagged stable release documents them explicitly.
+- **Payment ports and adapters (deprecated)** - `Core\Payment` is kept only for existing users (CMS) until they migrate. New code and payment fixes go to `cmi/payment` (`Cmi\Payment`), the single payment library since 2026-12-08. The module will be removed in 2.0.
 
 ## Requirements
 
