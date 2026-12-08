@@ -40,3 +40,8 @@ core:
 
 Host requirements: `http_client` and `cache.app`; Apple additionally needs the Lock component (`LockFactory`).
 Without them `OptionalHostContractsPass` removes the services, and Apple reports itself disabled.
+
+A host that registers `vendor/cmi/core/src` with its own resource glob must exclude `Auth/Social/`: the glob's
+autowired definition replaces the bundle's and the verifier gets empty client IDs (every provider disabled).
+Tests swap only the seams `core.social.http_client` (fake JWKS) and `core.social.jwks_cache` (in-memory cache),
+so the real client-ID wiring stays under test.
